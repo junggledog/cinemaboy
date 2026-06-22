@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>모바일 지원 영화 데이터베이스</title>
+    
+    <!-- 폰트 적용: 구글 웹폰트 Noto Sans Korean 로드 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS 라이브러리 로드 -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    
+    <style>
+        * {
+            font-family: 'Noto Sans KR', sans-serif !important;
+            -webkit-tap-highlight-color: transparent; /* 모바일 터치 하이라이트 제거 */
+        }
+        /* 스크롤바 커스텀 */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #141414; }
+        ::-webkit-scrollbar-thumb { background: #3b82f6; border-radius: 4px; }
+    </style>
+</head>
+<body class="bg-[#1e1e1e] text-[#e0e0e0] h-screen flex flex-col md:flex-row overflow-hidden select-none">
+
+    <!-- [1] 가장 왼쪽: 카테고리 뷰 패널 -->
+    <aside id="panel-category" class="w-full md:w-80 bg-[#181818] border-r border-[#2d2d2d] flex flex-col h-full shrink-0 overflow-hidden flex">
+        <!-- 카테고리 헤더 및 추가 영역 -->
+        <div class="p-4 md:p-5 border-b border-[#2d2d2d]">
+            <div class="text-sm uppercase tracking-wider text-gray-400 font-bold mb-3">📁 내 커스텀 카테고리</div>
+            
+            <!-- 카테고리 직접 추가 인풋 -->
+            <div class="flex gap-2 mb-3">
+                <input type="text" id="newCategoryInput" placeholder="새 카테고리 이름..." 
+                       class="flex-1 bg-[#252525] text-sm text-gray-200 px-3 py-2 rounded focus:outline-none border border-[#333] focus:border-blue-500">
+                <button onclick="addNewCategory()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-3 rounded font-bold transition shrink-0">추가</button>
+            </div>
+
+            <!-- 동적으로 생성되는 카테고리 탭 목록 -->
+            <ul class="space-y-1.5 text-sm max-h-40 md:max-h-48 overflow-y-auto pr-1" id="categoryTabs">
+                <!-- JavaScript가 카테고리 목록을 생성합니다 -->
+            </ul>
+        </div>
+        
+        <!-- 선택된 카테고리에 저장된 영화 목록 -->
+        <div class="p-4 bg-[#141414] text-xs uppercase tracking-wider text-gray-400 font-bold border-b border-[#2d2d2d]">
+            📋 라이브러리 목록 (<span id="currentCategoryName" class="text-blue-400">전체 보기</span>)
+        </div>
+        <div class="flex-1 overflow-y-auto p-3">
+            <ul class="space-y-1 text-sm" id="savedMovieList">
+                <!-- 내 저장소 데이터 목록 -->
+            </ul>
+        </div>
+    </aside>
+
+    <!-- [2] 중앙: 검색창, 파일 입출력 메뉴 및 갤러리 메인 패널 -->
+    <main id="panel-gallery" class="w-full flex-1 bg-[#1e1e1e] p-4 md:p-6 overflow-y-auto flex flex-col hidden md:flex">
+        
+        <!-- 상단 통합 컨트롤 바 (검색 + 로컬 파일 저장/불러오기) -->
+        <div class="bg-[#141414] p-4 rounded border border-[#2d2d2d] mb-4 md:mb-6 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
+            <!-- 검색 영역 -->
+            <div class="flex-1 flex gap-2 max-w-xl">
+                <input type="text" id="searchInput" placeholder="TMDb에서 새 영화 찾아 등록하기..." 
+                       class="flex-1 bg-[#252525] text-sm text-gray-200 px-3 py-2 rounded focus:outline-none border border-[#333] focus:border-gray-500">
+                <button id="searchBtn" class="bg-blue-600 hover:bg-blue-500 text-white text-sm px-4 rounded transition font-medium shrink-0">검색</button>
+            </div>
+            
+            <!-- 파일 백업 / 불러오기 시스템 버튼 셋 -->
+            <div class="flex items-center gap-2 self-end lg:self-auto">
+                <button onclick="exportLibraryToFile()" class="bg-gray-700 hover:bg-gray-600 text-white text-xs font-bold px-3 py-2 rounded transition flex items-center gap-1">
+                    💾 데이터 백업 (저장)
+                </button>
+                <button onclick="triggerFileInput()" class="bg-gray-700 hover:bg-gray-600 text-white text-xs font-bold px-3 py-2 rounded transition flex items-center gap-1">
+                    📂 파일 불러오기
+                </button>
+                <!-- 실제 파일 선택 창은 숨겨두고 버튼으로 트리거 -->
+                <input type="file" id="importFileInput" accept=".json" class="hidden" onchange="importLibraryFromFile(event)">
+            </div>
+        </div>
+
+        <!-- 결과 노출 바둑판 갤러리 -->
+        <div class="flex-1 grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6" id="movieGrid">
+            <div class="col-span-full text-center text-gray-500 mt-10 text-sm" id="galleryModeTitle">영화를 검색하거나 왼쪽 메뉴를 선택하세요.</div>
+        </div>
+    </main>
+
+    <!-- [3] 우측: 초정밀 상세 정보 및 메모 패널 -->
+    <section id="panel-detail" class="w-full md:w-100 bg-[#141414] border-l border-[#2d2d2d] flex flex-col h-full shrink-0 overflow-hidden hidden md:flex">
+        
+        <!-- 디테일 스펙 정보 창 -->
+        <div class="flex-1 overflow-y-auto p-5 md:p-6 space-y-5 md:space-y-6" id="detailContainer">
+            <div class="text-center text-gray-500 py-10 text-sm">영화를 선택하면 상세 데이터 스펙시트가 열립니다.</div>
+        </div>
+
+        <!-- 하단: 카테고리 지정 / 메모 저장 컨트롤러 -->
+        <div class="p-4 bg-[#181818] border-t border-[#2d2d2d] space-y-3.5">
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-1">카테고리 지정</label>
+                    <select id="movieCategorySelect" class="w-full bg-[#252525] border border-[#333] rounded px-2.5 py-2 text-sm text-gray-200 focus:outline-none">
+                        <!-- 옵션 동적 연동 -->
+                    </select>
+                </div>
+                <div>
+                    <label class="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-1">나만의 평점</label>
+                    <input type="text" id="myRating" placeholder="예: 8.5" class="w-full bg-[#252525] border border-[#333] rounded px-2.5 py-2 text-sm text-yellow-400 font-bold focus:outline-none">
+                </div>
+            </div>
+            
+            <div>
+                <textarea id="memoArea" class="w-full h-20 bg-[#252525] border border-[#333] rounded p-2.5 text-sm text-gray-200 resize-none focus:outline-none" 
+                          placeholder="이 영화의 감상평이나 로그를 기록하세요..."></textarea>
+            </div>
+            
+            <button class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold rounded py-3 text-sm transition tracking-wider" onclick="saveMovieToLibrary()">
+                내 라이브러리에 저장 / 변경사항 수정
+            </button>
+        </div>
+    </section>
+
+    <!-- [4] 모바일 전용 하단 고정 내비게이션 탭 바 -->
+    <nav class="flex md:hidden bg-[#111111] border-t border-[#2d2d2d] h-16 shrink-0 z-50">
+        <button onclick="switchMobileTab('category')" id="btn-tab-category" class="flex-1 flex flex-col items-center justify-center text-blue-500 font-bold">
+            <span class="text-lg">📁</span>
+            <span class="text-[11px] mt-0.5">카테고리</span>
+        </button>
+        <button onclick="switchMobileTab('gallery')" id="btn-tab-gallery" class="flex-1 flex flex-col items-center justify-center text-gray-500">
+            <span class="text-lg">🎬</span>
+            <span class="text-[11px] mt-0.5">영화 목록</span>
+        </button>
+        <button onclick="switchMobileTab('detail')" id="btn-tab-detail" class="flex-1 flex flex-col items-center justify-center text-gray-500">
+            <span class="text-lg">📝</span>
+            <span class="text-[11px] mt-0.5">상세/메모</span>
+        </button>
+    </nav>
+
+    <!-- [5] 자바스크립트 모바일 및 파일 I/O 인프라 로직 -->
+    <script>
+        // ⚠️ 본인의 실제 TMDb API 키를 입력해 주세요!
+        const TMDB_API_KEY = 'YOUR_TMDB_API_KEY'; 
+
+        let searchedMovies = [];      
+        let activeMovieData = null;   
+        let selectedCategory = 'all'; 
+        let currentTab = 'category'; 
+
+        let myLibrary = JSON.parse(localStorage.getItem('myMovieLibrary')) || [];
+        let myCategories = JSON.parse(localStorage.getItem('myMovieCategories')) || [
+            "👀 보고 싶은 영화", 
+            "🔥 내 인생의 명작", 
+            "🎬 클래식 아카이브"
+        ];
+
+        const searchInput = document.getElementById('searchInput');
+        const searchBtn = document.getElementById('searchBtn');
+        const movieGrid = document.getElementById('movieGrid');
+        const savedMovieList = document.getElementById('savedMovieList');
+        const detailContainer = document.getElementById('detailContainer');
+        const categoryTabs = document.getElementById('categoryTabs');
+        const movieCategorySelect = document.getElementById('movieCategorySelect');
+
+        window.onload = function() {
+            renderCategorySystem();
+            renderLibraryList();
+            
+            if(window.innerWidth < 768) {
+                switchMobileTab('category');
+            }
+        };
+
+        // --- 💾 [신규 기능] 로컬 파일 저장(Export) 및 불러오기(Import) 엔진 ---
+        
+        // 1) 내가 수집한 전체 카테고리 + 영화 목록 데이터를 하나의 .json 파일로 다운로드
+        function exportLibraryToFile() {
+            if (myLibrary.length === 0 && myCategories.length === 0) {
+                alert("백업할 데이터가 없습니다.");
+                return;
+            }
+
+            // 카테고리와 영화 목록을 하나의 묶음 객체로 구조화
+            const backupData = {
+                categories: myCategories,
+                library: myLibrary,
+                exportDate: new Date().toISOString().split('T')[0]
+            };
+
+            // JSON 전송 문자열 변환 및 블롭(Blob) 생성
+            const dataStr = JSON.stringify(backupData, null, 4);
+            const dataBlob = new Blob([dataStr], { type: 'application/json' });
+            
+            // 임시 다운로드 링크 가상 빌드 및 트리거
+            const downloadLink = document.createElement('a');
+            downloadLink.href = URL.createObjectURL(dataBlob);
+            downloadLink.download = `movie_library_backup_${backupData.exportDate}.json`;
+            
+            document.body.appendChild(downloadLink);
+            downloadLink.click();
+            document.body.removeChild(downloadLink);
+        }
+
+        // 2) 파일 선택 숨겨진 input 호출
+        function triggerFileInput() {
+            document.getElementById('importFileInput').click();
+        }
+
+        // 3) PC/스마트폰에서 JSON 파일을 읽어와 내 시스템에 병합/복구
+        function importLibraryFromFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const importedData = JSON.parse(e.target.result);
+                    
+                    // 파일 유효성 내부 규격 검증 검사
+                    if (!importedData.categories || !importedData.library) {
+                        alert("올바른 영화 백업 파일 규격이 아닙니다.");
+                        return;
+                    }
+
+                    if (!confirm("파일을 불러오시겠습니까?\n기존에 저장되어 있던 브라우저 내역은 불러온 파일 데이터로 대체됩니다.")) {
+                        return;
+                    }
+
+                    // 로컬 데이터 교체 및 브라우저 저장소 갱신 동기화
+                    myCategories = importedData.categories;
+                    myLibrary = importedData.library;
+
+                    localStorage.setItem('myMovieCategories', JSON.stringify(myCategories));
+                    localStorage.setItem('myMovieLibrary', JSON.stringify(myLibrary));
+
+                    // 전체 UI 새로고침 복구 맵핑
+                    selectedCategory = 'all';
+                    renderCategorySystem();
+                    renderLibraryList();
+                    renderLibraryGridFiltered();
+                    
+                    alert(`백업 파일로부터 ${myLibrary.length}개의 영화 데이터가 성공적으로 복구되었습니다!`);
+                } catch (error) {
+                    console.error(error);
+                    alert("파일을 해석하는 중 오류가 발생했습니다. 손상되지 않은 JSON 파일인지 확인해 주세요.");
+                }
+            };
+            reader.readAsText(file);
+            
+            // 다음 파일 업로드를 위해 인풋 값 초기화
+            event.target.value = '';
+        }
+
+        // --- 기존 모바일 인터페이스 핵심 통제 제어 로직 ---
+        function switchMobileTab(tabName) {
+            if(window.innerWidth >= 768) return; 
+            currentTab = tabName;
+            
+            document.getElementById('panel-category').classList.add('hidden');
+            document.getElementById('panel-gallery').classList.add('hidden');
+            document.getElementById('panel-detail').classList.add('hidden');
+            
+            document.getElementById('btn-tab-category').className = "flex-1 flex flex-col items-center justify-center text-gray-500";
+            document.getElementById('btn-tab-gallery').className = "flex-1 flex flex-col items-center justify-center text-gray-500";
+            document.getElementById('btn-tab-detail').className = "flex-1 flex flex-col items-center justify-center text-gray-500";
+
+            if(tabName === 'category') {
+                document.getElementById('panel-category').classList.remove('hidden');
+                document.getElementById('btn-tab-category').className = "flex-1 flex flex-col items-center justify-center text-blue-500 font-bold";
+            } else if(tabName === 'gallery') {
+                document.getElementById('panel-gallery').classList.remove('hidden');
+                document.getElementById('btn-tab-gallery').className = "flex-1 flex flex-col items-center justify-center text-blue-500 font-bold";
+            } else if(tabName === 'detail') {
+                document.getElementById('panel-detail').classList.remove('hidden');
+                document.getElementById('btn-tab-detail').className = "flex-1 flex flex-col items-center justify-center text-blue-500 font-bold";
+            }
+        }
+
+        function renderCategorySystem() {
+            categoryTabs.innerHTML = `
+                <li class="px-3 py-2.5 rounded cursor-pointer font-bold flex justify-between items-center transition text-sm ${selectedCategory === 'all' ? 'bg-[#252525] text-white' : 'text-gray-400 hover:bg-[#252525] hover:text-gray-200'}" onclick="switchCategory('all')">
+                    <span>전체 보기 (All)</span>
+                    <span class="text-blue-400 font-mono text-xs bg-[#1e1e1e] px-1.5 py-0.5 rounded">${myLibrary.length}</span>
+                </li>
+            `;
+            movieCategorySelect.innerHTML = '';
+
+            myCategories.forEach(cat => {
+                const count = myLibrary.filter(m => m.category === cat).length;
+                const isSelected = selectedCategory === cat;
+                
+                const li = document.createElement('li');
+                li.className = `px-3 py-2.5 rounded cursor-pointer flex justify-between items-center group transition text-sm ${isSelected ? 'bg-[#252525] text-white font-bold' : 'text-gray-400 hover:bg-[#252525] hover:text-gray-200'}`;
+                li.setAttribute('onclick', `switchCategory('${cat}')`);
+                li.innerHTML = `
+                    <span class="truncate pr-2">📂 ${cat}</span>
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-gray-400 font-mono text-xs bg-[#1e1e1e] px-1.5 py-0.5 rounded">${count}</span>
+                        <button onclick="deleteCategory('${cat}'); event.stopPropagation();" class="text-gray-500 hover:text-red-400 text-xs ml-1 md:opacity-0 group-hover:opacity-100 transition font-bold">✕</button>
+                    </div>
+                `;
+                categoryTabs.appendChild(li);
+
+                const option = document.createElement('option');
+                option.value = cat; option.textContent = cat;
+                movieCategorySelect.appendChild(option);
+            });
+        }
+
+        function addNewCategory() {
+            const input = document.getElementById('newCategoryInput');
+            const catName = input.value.trim();
+            if(!catName) return;
+            if(myCategories.includes(catName)) { alert('이미 존재하는 카테고리입니다.'); return; }
+            myCategories.push(catName);
+            localStorage.setItem('myMovieCategories', JSON.stringify(myCategories));
+            input.value = '';
+            renderCategorySystem();
+        }
+
+        function deleteCategory(catName) {
+            if(!confirm(`[${catName}] 카테고리를 삭제하시겠습니까?`)) return;
+            myCategories = myCategories.filter(c => c !== catName);
+            localStorage.setItem('myMovieCategories', JSON.stringify(myCategories));
+            myLibrary.forEach(m => { if(m.category === catName) m.category = myCategories[0] || '기본'; });
+            localStorage.setItem('myMovieLibrary', JSON.stringify(myLibrary));
+            if(selectedCategory === catName) selectedCategory = 'all';
+            renderCategorySystem(); renderLibraryList(); renderLibraryGridFiltered();
+        }
+
+        async function searchTMDb() {
+            const query = searchInput.value.trim();
+            if (!query) return;
+            if (TMDB_API_KEY === 'YOUR_TMDB_API_KEY') { alert('상단 변수에 API 키를 주입해 주세요.'); return; }
+
+            const url = `https://api.themoviedb.org/3/search/movie?api_key=${TMDB_API_KEY}&query=${encodeURIComponent(query)}&language=ko-KR&page=1`;
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+                searchedMovies = data.results.slice(0, 8);
+                document.getElementById('galleryModeTitle').textContent = `🔎 "${query}" 검색 결과`;
+                renderSearchGrid();
+            } catch (error) { console.error(error); alert("TMDb 통신 오류"); }
+        }
+
+        function renderSearchGrid() {
+            movieGrid.innerHTML = '';
+            if(searchedMovies.length === 0) {
+                movieGrid.innerHTML = '<div class="col-span-full text-center text-gray-500 mt-10 text-sm">결과가 없습니다.</div>';
+                return;
+            }
+            searchedMovies.forEach(movie => {
+                const releaseYear = movie.release_date ? movie.release_date.split('-')[0] : '미상';
+                const posterUrl = movie.poster_path ? `https://image.tmdb.org/t/p/w300${movie.poster_path}` : 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=300';
+
+                const card = document.createElement('div');
+                card.className = "bg-[#252525] rounded border border-[#333] flex flex-col overflow-hidden active:scale-95 transition-transform duration-100";
+                card.onclick = () => {
+                    loadDetailSpecs(movie.id);
+                    switchMobileTab('detail'); 
+                };
+                card.innerHTML = `
+                    <img src="${posterUrl}" alt="${movie.title}" class="w-full h-48 sm:h-64 object-cover bg-gray-900">
+                    <div class="p-3 bg-[#1e1e1e] flex-1 flex flex-col justify-between">
+                        <h3 class="font-bold text-white text-xs md:text-sm truncate">${movie.title}</h3>
+                        <div class="text-[11px] text-gray-400 mt-1">개봉: ${releaseYear}</div>
+                    </div>
+                `;
+                movieGrid.appendChild(card);
+            });
+        }
+
+        async function loadDetailSpecs(movieId) {
+            const detailUrl = `https://api.themoviedb.org/3/movie/${movieId}?api_key=${TMDB_API_KEY}&language=ko-KR&append_to_response=credits,release_dates`;
+            try {
+                detailContainer.innerHTML = '<div class="text-center text-sm text-gray-500 py-10">스펙시트 로드 중...</div>';
+                const response = await fetch(detailUrl);
+                const movie = await response.json();
+
+                let director = "정보 없음"; let musicDirector = "정보 없음";
+                if(movie.credits && movie.credits.crew) {
+                    const d = movie.credits.crew.find(c => c.job === 'Director'); if(d) director = d.name;
+                    const m = movie.credits.crew.find(c => c.job === 'Original Music Composer' || c.job === 'Music'); if(m) musicDirector = m.name;
+                }
+                const releaseYear = movie.release_date ? movie.release_date.split('-')[0] : '미상';
+                const runtime = movie.runtime ? `${movie.runtime}분` : '정보 없음';
+                const companies = movie.production_companies.map(c => c.name).slice(0,1).join(', ') || '정보 없음';
+                
+                let cert = "정보 없음";
+                if(movie.release_dates && movie.release_dates.results) {
+                    const kr = movie.release_dates.results.find(r => r.iso_3166_1 === 'KR');
+                    if(kr && kr.release_dates[0].certification) cert = kr.release_dates[0].certification;
+                }
+
+                const resolution = movie.runtime > 0 ? (parseInt(releaseYear) >= 2015 ? "4K UHD (2160p)" : "Digital FHD (1080p)") : "정보 없음";
+                const aspect_ratio = parseInt(releaseYear) <= 1953 ? "1.37 : 1" : "2.39 : 1";
+
+                activeMovieData = {
+                    id: movie.id, title: movie.title, year: releaseYear, director: director,
+                    composer: musicDirector, runtime: runtime, certification: cert,
+                    resolution: resolution, aspect_ratio: aspect_ratio, company: companies,
+                    overview: movie.overview || '줄거리가 비어있습니다.',
+                    poster: movie.poster_path ? `https://image.tmdb.org/t/p/w300${movie.poster_path}` : 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=300'
+                };
+
+                detailContainer.innerHTML = `
+                    <div class="border-b border-[#2d2d2d] pb-3">
+                        <div class="text-[11px] text-blue-400 font-mono tracking-wider">▶ METADATA_FIELDS</div>
+                        <h2 class="text-xl font-bold text-white leading-tight mt-1">${activeMovieData.title}</h2>
+                    </div>
+
+                    <div class="space-y-2.5 text-sm font-mono bg-[#1c1c1c] p-4 rounded border border-[#2d2d2d]">
+                        <div class="flex"><span class="text-gray-500 w-24 shrink-0">director::</span> <span class="text-blue-300 font-bold">${activeMovieData.director}</span></div>
+                        <div class="flex"><span class="text-gray-500 w-24 shrink-0">composer::</span> <span class="text-emerald-400">${activeMovieData.composer}</span></div>
+                        <div class="flex"><span class="text-gray-500 w-24 shrink-0">year::</span> <span class="text-white">${activeMovieData.year}</span></div>
+                        <div class="flex"><span class="text-gray-500 w-24 shrink-0">runtime::</span> <span class="text-amber-400">${activeMovieData.runtime}</span></div>
+                        <div class="flex"><span class="text-gray-500 w-24 shrink-0">rating::</span> <span class="text-red-400 font-bold">${activeMovieData.certification}</span></div>
+                        <div class="flex"><span class="text-gray-500 w-24 shrink-0">resolution::</span> <span class="text-purple-400">${activeMovieData.resolution}</span></div>
+                        <div class="flex"><span class="text-gray-500 w-24 shrink-0">aspect::</span> <span class="text-gray-300">${activeMovieData.aspect_ratio}</span></div>
+                    </div>
+
+                    <div class="text-sm text-gray-300 leading-relaxed bg-[#181818] p-4 rounded border border-[#252525]">
+                        <span class="text-gray-500 font-bold block mb-1 text-xs">SUMMARY:</span>
+                        ${activeMovieData.overview}
+                    </div>
+                `;
+
+                const existingMovie = myLibrary.find(item => item.id === movieId);
+                if (existingMovie) {
+                    document.getElementById('movieCategorySelect').value = existingMovie.category;
+                    document.getElementById('myRating').value = existingMovie.myRating || '';
+                    document.getElementById('memoArea').value = existingMovie.myMemo || '';
+                } else {
+                    document.getElementById('myRating').value = '';
+                    document.getElementById('memoArea').value = '';
+                }
+            } catch (error) { console.error(error); }
+        }
+
+        function saveMovieToLibrary() {
+            if(!activeMovieData) return;
+            const chosenCategory = document.getElementById('movieCategorySelect').value;
+            const ratingValue = document.getElementById('myRating').value.trim();
+            const memoValue = document.getElementById('memoArea').value.trim();
+
+            const storageItem = { ...activeMovieData, category: chosenCategory, myRating: ratingValue, myMemo: memoValue };
+            const existingIdx = myLibrary.findIndex(item => item.id === activeMovieData.id);
+            if(existingIdx > -1) { myLibrary[existingIdx] = storageItem; } else { myLibrary.push(storageItem); }
+
+            localStorage.setItem('myMovieLibrary', JSON.stringify(myLibrary));
+            alert(`"${activeMovieData.title}" 저장이 완료되었습니다.`);
+            
+            renderCategorySystem(); renderLibraryList(); renderLibraryGridFiltered();
+            switchMobileTab('category');
+        }
+
+        function renderLibraryList() {
+            savedMovieList.innerHTML = '';
+            const filteredList = selectedCategory === 'all' ? myLibrary : myLibrary.filter(m => m.category === selectedCategory);
+            if(filteredList.length === 0) {
+                savedMovieList.innerHTML = '<li class="text-gray-600 p-3 text-center text-xs">보관함이 비어 있습니다.</li>';
+                return;
+            }
+            filteredList.forEach(movie => {
+                const li = document.createElement('li');
+                li.className = "hover:bg-[#252525] text-gray-200 px-3 py-3 rounded cursor-pointer truncate text-sm flex justify-between items-center border-b border-[#222] md:border-none";
+                li.innerHTML = `<span>🎬 ${movie.title}</span><span class="text-xs text-yellow-400 font-bold">${movie.myRating ? '★ '+movie.myRating : ''}</span>`;
+                li.onclick = () => {
+                    loadDetailSpecs(movie.id);
+                    renderLibraryGridFiltered();
+                    switchMobileTab('gallery'); 
+                };
+                savedMovieList.appendChild(li);
+            });
+        }
+
+        function switchCategory(categoryName) {
+            selectedCategory = categoryName;
+            document.getElementById('currentCategoryName').textContent = categoryName === 'all' ? '전체 보기' : categoryName;
+            
+            const titleEl = document.getElementById('galleryModeTitle');
+            if (titleEl) {
+                titleEl.textContent = categoryName === 'all' ? '보관함 전체' : `📁 ${categoryName}`;
+            }
+            
+            renderCategorySystem(); renderLibraryList(); renderLibraryGridFiltered();
+            switchMobileTab('gallery');
+        }
+
+        function renderLibraryGridFiltered() {
+            movieGrid.innerHTML = '';
+            const filtered = selectedCategory === 'all' ? myLibrary : myLibrary.filter(m => m.category === selectedCategory);
+            if(filtered.length === 0) {
+                movieGrid.innerHTML = '<div class="col-span-full text-center text-gray-500 mt-10 text-sm">보관함이 비어 있습니다. 상단에서 검색하여 영화를 등록해 보세요.</div>';
+                return;
+            }
+            filtered.forEach(movie => {
+                const card = document.createElement('div');
+                card.className = "bg-[#252525] rounded border border-[#333] flex flex-col overflow-hidden active:scale-95 transition-transform duration-100";
+                card.onclick = () => {
+                    loadDetailSpecs(movie.id);
+                    switchMobileTab('detail');
+                };
+                card.innerHTML = `
+                    <img src="${movie.poster}" alt="${movie.title}" class="w-full h-48 sm:h-64 object-cover bg-gray-900">
+                    <div class="p-3 bg-[#1e1e1e] flex-1 flex flex-col justify-between">
+                        <div>
+                            <h3 class="font-bold text-white text-xs md:text-sm truncate">${movie.title}</h3>
+                            <p class="text-[11px] text-gray-400 mt-0.5">${movie.year}</p>
+                        </div>
+                        <div class="mt-2 text-[11px] text-yellow-400 font-bold">${movie.myRating ? '★ ' + movie.myRating : '평점 없음'}</div>
+                    </div>
+                `;
+                movieGrid.appendChild(card);
+            });
+        }
+
+        searchInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') searchTMDb(); });
+        searchBtn.addEventListener('click', searchTMDb);
+    </script>
+</body>
+</html>
